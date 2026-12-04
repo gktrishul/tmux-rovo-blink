@@ -62,7 +62,14 @@ eventHooks:
         - command: sh '/absolute/path/to/tmux-rovo-blink/notify.sh' clear
 ```
 
-Reload with `tmux source-file ~/.tmux.conf`, then restart Rovo inside tmux. Test without Rovo by running `sh ~/.tmux/plugins/tmux-rovo-blink/notify.sh done` from a tmux pane. Click the pane or tab to clear it.
+Reload the tmux configuration after installing the plugin, then start a fresh Rovo session inside tmux so it loads the hook configuration. Reloading tmux alone does not reload hooks in a running Rovo session.
+
+### Verify the permission blink
+
+1. To test tmux without Rovo, run `sh '/absolute/path/to/tmux-rovo-blink/notify.sh' waiting` in a tmux pane. The window tab and pane title should blink. Click the pane or tab to clear the alert.
+2. To test the full flow without interrupting an existing Rovo session, open a separate tmux window and start Rovo there. Ask Rovo to run a harmless command that your permission rules require approval for, such as `printf '%s\n' rovo-blink-test`. Switch back to your original window and watch the test window's tab. You can deny the request after verifying the blink.
+
+If the manual test works but **Permission Required** does not blink in an older Rovo session, test in a fresh session before changing any tmux settings. If the fresh session blinks, restart only the affected Rovo session. If neither Rovo session blinks, check that `on_tool_permission` points to `notify.sh` with the `waiting` argument in the config that Rovo is using.
 
 ## Customize the highlight
 
