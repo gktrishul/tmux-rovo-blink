@@ -21,7 +21,7 @@ Reload `~/.tmux.conf`, then press your tmux prefix followed by `I` to install. I
 Copy the plugin directory to `~/.tmux/plugins/tmux-rovo-blink`, then add this line **after** your theme and other plugins:
 
 ```tmux
-source-file ~/.tmux/plugins/tmux-rovo-blink/rovo-blink.conf
+run-shell '~/.tmux/plugins/tmux-rovo-blink/rovo-blink.tmux'
 ```
 
 For either installation method, make sure these settings are enabled in `~/.tmux.conf`:
@@ -66,13 +66,16 @@ Reload with `tmux source-file ~/.tmux.conf`, then restart Rovo inside tmux. Test
 
 ## Customize the highlight
 
-Both events always use the same style. By default, the plugin alternates the normal theme with reverse video. Set a tmux style to use your own colors on the highlighted phase, for example:
+Edit the two lines in `rovo-blink.conf` in the plugin directory. Both default to `reverse` for the same appearance. For example, to make approval prompts yellow and completed replies green:
 
 ```tmux
-set -g @rovo-blink-style 'fg=black,bg=yellow,bold'
+set -g @rovo-blink-waiting-style 'fg=black,bg=yellow,bold'
+set -g @rovo-blink-done-style 'fg=white,bg=green,bold'
 ```
 
-Add that line to `~/.tmux.conf` or try it immediately with `tmux set -g @rovo-blink-style 'fg=black,bg=yellow,bold'`. Unset it with `tmux set -gu @rovo-blink-style` to restore the default. The normal phase retains your theme.
+Run `tmux source-file ~/.tmux.conf` to apply the changes. No tmux or Rovo restart is needed. The normal phase retains your theme. If both events are pending in the same window, its tab uses the approval style, while each pane uses its own style.
+
+Upgrading from v0.1.0? The previous shared `@rovo-blink-style` is no longer used. Copy its value into both settings to keep your custom style. If you installed manually, replace the old `source-file` line in `~/.tmux.conf` with the `run-shell` line above.
 
 ## Develop and build
 

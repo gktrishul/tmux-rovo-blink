@@ -14,7 +14,8 @@ import unittest
 
 PLUGIN = Path(__file__).resolve().parent
 THEME = '#[fg=white,bg=blue] PANE #P: #T'
-STYLE = 'fg=black,bg=yellow,bold'
+WAITING_STYLE = 'fg=black,bg=yellow,bold'
+DONE_STYLE = 'fg=white,bg=green,bold'
 
 
 class PluginTest(unittest.TestCase):
@@ -61,22 +62,29 @@ class PluginTest(unittest.TestCase):
     def test_formats_and_hook_state(self):
         self.tmux('set', '-gw', 'pane-border-format', THEME)
         for _ in range(2):
-            self.tmux('source-file', str(PLUGIN / 'rovo-blink.conf'))
+            self.tmux('run-shell', f'"{PLUGIN / "rovo-blink.tmux"}"')
         self.assertEqual(self.tmux('show', '-gv', '@rovo_blink_pane_format'), THEME)
         self.hook(self.first, 'waiting')
         self.hook(self.second, 'done')
         self.assertEqual(self.states(), ['waiting', '', 'done'])
         self.check_phases(custom=False)
-        self.tmux('set', '-g', '@rovo-blink-style', STYLE)
+        self.tmux('set', '-g', '@rovo-blink-waiting-style', WAITING_STYLE)
+        self.tmux('set', '-g', '@rovo-blink-done-style', DONE_STYLE)
+        self.hook(self.split, 'done')
+        self.assertEqual(self.tmux('display', '-pt', self.split, '#{E:@rovo_blink_pane_style}'), DONE_STYLE)
+        self.assertEqual(self.tmux('display', '-pt', self.split, '#{E:@rovo_blink_tab_style}'), WAITING_STYLE)
         self.check_phases(custom=True)
         self.hook(self.first, 'clear')
+        self.assertEqual(self.tmux('display', '-pt', self.split, '#{E:@rovo_blink_tab_style}'), DONE_STYLE)
+        self.hook(self.split, 'clear')
         self.assertEqual(self.states(), ['', '', 'done'])
         subprocess.run(['sh', str(PLUGIN / 'notify.sh'), 'done'], env=self.env,
                        check=True, timeout=5)
         self.assertEqual(self.states(), ['', '', 'done'])
 
     def check_phases(self, custom):
-        label = f'#[{STYLE}]' if custom else '#[reverse]'
+        waiting_label = f'#[{WAITING_STYLE}]' if custom else '#[reverse]'
+        done_label = f'#[{DONE_STYLE}]' if custom else '#[reverse]'
         elapsed = time.monotonic() + 4
         phases = set()
         while time.monotonic() < elapsed and len(phases) < 2:
@@ -88,13 +96,17 @@ class PluginTest(unittest.TestCase):
             phase = int(stamp) % 2
             phases.add(phase)
             if phase == 0:
-                self.assertTrue(pane.startswith(label), pane)
-                self.assertEqual(tabs.count(label), 2, tabs)
+                self.assertTrue(pane.startswith(waiting_label), pane)
                 if custom:
+                    self.assertEqual(tabs.count(waiting_label), 1, tabs)
+                    self.assertEqual(tabs.count(done_label), 1, tabs)
                     self.assertNotIn('bg=blue', pane)
+                else:
+                    self.assertEqual(tabs.count(waiting_label), 2, tabs)
             else:
                 self.assertTrue(pane.startswith('#[fg=white,bg=blue]'), pane)
-                self.assertNotIn(label, tabs)
+                self.assertNotIn(waiting_label, tabs)
+                self.assertNotIn(done_label, tabs)
             time.sleep(.1)
         self.assertEqual(phases, {0, 1})
 
