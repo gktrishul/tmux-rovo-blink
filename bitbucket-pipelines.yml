@@ -1,0 +1,20 @@
+image: ubuntu:24.04
+
+definitions:
+  steps:
+    - step: &build-bundle
+        name: Test and build tmux plugin bundle
+        script:
+          - apt-get update
+          - apt-get install -y --no-install-recommends make python3 tmux
+          - make zip
+        artifacts:
+          - dist/tmux-rovo-blink.zip
+
+pipelines:
+  pull-requests:
+    '**':
+      - step: *build-bundle
+  branches:
+    main:
+      - step: *build-bundle
