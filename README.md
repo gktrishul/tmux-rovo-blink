@@ -83,6 +83,8 @@ The layout follows the [TPM plugin template](https://github.com/tmux-plugins/tpm
 
 With `make`, Python 3, and tmux installed, run `make test` to check shell syntax and exercise the plugin against an isolated tmux server and a PTY client. Run `make zip` (or just `make`) to run those tests and build `dist/tmux-rovo-blink.zip`. The archive contains only the installation files and preserves the TPM entry point's executable bit. Tests do not touch your running tmux or Rovo sessions.
 
+When Bitbucket Pipelines is enabled, pull requests and pushes to `main` run `make zip`. Download `dist/tmux-rovo-blink.zip` from the successful run’s **Artifacts** tab and extract the `tmux-rovo-blink` directory to install the plugin manually.
+
 ## Compatibility and removal
 
 - The plugin sets `status-interval 1` and replaces the stock root `MouseDown1Pane`, `MouseDown1Border`, and `MouseDown1Status` bindings while preserving their usual actions. If you have custom bindings for those mouse events, merge the clearing step into your own bindings.
