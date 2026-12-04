@@ -12,7 +12,7 @@ import termios
 import time
 import unittest
 
-PLUGIN = Path(__file__).resolve().parent
+PLUGIN = Path(__file__).resolve().parents[1]
 THEME = '#[fg=white,bg=blue] PANE #P: #T'
 WAITING_STYLE = 'fg=black,bg=yellow,bold'
 DONE_STYLE = 'fg=white,bg=green,bold'

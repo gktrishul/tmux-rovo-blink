@@ -79,6 +79,8 @@ Upgrading from v0.1.0? The previous shared `@rovo-blink-style` is no longer used
 
 ## Develop and build
 
+The layout follows the [TPM plugin template](https://github.com/tmux-plugins/tpm/blob/master/docs/how_to_create_plugin.md): the executable `rovo-blink.tmux` entry point stays at the root, and implementation files live in `scripts/`. The public settings (`rovo-blink.conf`) and Rovo hook entry point (`notify.sh`) stay at the root; integration tests live in `tests/`.
+
 With `make`, Python 3, and tmux installed, run `make test` to check shell syntax and exercise the plugin against an isolated tmux server and a PTY client. Run `make zip` (or just `make`) to run those tests and build `dist/tmux-rovo-blink.zip`. The archive contains only the installation files and preserves the TPM entry point's executable bit. Tests do not touch your running tmux or Rovo sessions.
 
 ## Compatibility and removal
