@@ -112,4 +112,8 @@ The layout follows the [TPM plugin guide](https://github.com/tmux-plugins/tpm/bl
 
 With `make`, Python 3, and tmux installed, run `make test` for shell syntax and integration checks. Run `make zip` (or `make`) to run the tests and build `dist/tmux-rovo-blink.zip`. The archive contains only installation files and preserves the TPM entry point's executable bit. Tests do not touch your running tmux or Rovo sessions.
 
-GitHub Actions and Bitbucket Pipelines run `make zip` on pull requests and pushes to `main`. Download the ZIP from a successful run's artifacts to install without cloning.
+GitHub Actions runs `make zip` on pull requests and pushes to `main`. Download the ZIP from a successful run's artifacts to install without cloning.
+
+## License
+
+Rovo Blink is licensed under the [Apache License 2.0](LICENSE).
