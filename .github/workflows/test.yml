@@ -4,6 +4,7 @@ on:
   pull_request:
   push:
     branches: [main]
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
 
 permissions:
   contents: read
@@ -20,3 +21,39 @@ jobs:
           name: tmux-rovo-blink
           path: dist/tmux-rovo-blink.zip
           if-no-files-found: error
+
+  draft-release:
+    if: github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted
+    needs: test
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: tmux-rovo-blink
+          path: dist
+      - name: Extract release notes from the changelog
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          awk -v heading="## $TAG" '
+            $0 == heading { matching = 1; next }
+            matching && /^## / { exit }
+            matching { print; if (/[^[:space:]]/) nonempty = 1 }
+            END { if (!nonempty) exit 1 }
+          ' CHANGELOG.md > "$RUNNER_TEMP/release-notes.md" || {
+            echo "Missing or empty changelog section: ## $TAG" >&2
+            exit 1
+          }
+      - name: Create draft GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" dist/tmux-rovo-blink.zip \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+            --title "$TAG" --notes-file "$RUNNER_TEMP/release-notes.md"
