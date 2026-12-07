@@ -82,6 +82,18 @@ class PluginTest(unittest.TestCase):
                        check=True, timeout=5)
         self.assertEqual(self.states(), ['', '', 'done'])
 
+    def test_user_styles_survive_loading_and_reload(self):
+        waiting = '@rovo-blink-waiting-style'
+        done = '@rovo-blink-done-style'
+        self.assertEqual(self.tmux('show', '-gv', waiting), 'reverse')
+        self.assertEqual(self.tmux('show', '-gv', done), 'reverse')
+        self.tmux('set', '-gu', done)
+        self.tmux('set', '-g', waiting, WAITING_STYLE)
+        for _ in range(2):
+            self.tmux('run-shell', f'"{PLUGIN / "rovo-blink.tmux"}"')
+            self.assertEqual(self.tmux('show', '-gv', waiting), WAITING_STYLE)
+            self.assertEqual(self.tmux('show', '-gv', done), 'reverse')
+
     def check_phases(self, custom):
         waiting_label = f'#[{WAITING_STYLE}]' if custom else '#[reverse]'
         done_label = f'#[{DONE_STYLE}]' if custom else '#[reverse]'

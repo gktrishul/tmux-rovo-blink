@@ -1,49 +1,49 @@
 # Rovo Blink for tmux
 
-Blink the tmux window tab and pane title when Rovo finishes a reply or waits for tool approval. Clicking the pane body or title clears that pane's alert; clicking a window tab clears all alerts in that window. Clicking does not approve any tool call.
+Blink the tmux window tab and pane title when Rovo waits for tool approval or finishes a reply. Click a pane body or title to clear that pane's alert, or click a window tab to clear all alerts in that window. Clearing an alert does not grant tool approval.
 
-## 1. Install the tmux plugin
+## Install
 
-Requirements: tmux 3.3 or later (tested on 3.7c), Rovo CLI with lifecycle hooks, and a terminal that supports tmux mouse reporting. No additional runtime packages are required.
+You need tmux 3.3 or later, Rovo CLI with lifecycle hooks, and a terminal that supports mouse reporting for click-to-clear. The plugin itself uses only `sh`, tmux, and standard shell utilities.
 
-### With TPM
-
-Once this directory is hosted in a Git repository, add the following **after your theme's plugin declaration** and before the final TPM `run` line in `~/.tmux.conf`. Replace `OWNER` with the account or organization hosting the repository:
+Enable the status bar and pane titles in the tmux configuration you normally load (typically `~/.tmux.conf`). Enable the mouse if you want to clear alerts by clicking:
 
 ```tmux
-set -g @plugin 'OWNER/tmux-rovo-blink'
+set -g status on
+set -g pane-border-status bottom  # top also works
+set -g mouse on
 ```
 
-Reload `~/.tmux.conf`, then press your tmux prefix followed by `I` to install. If you already have the plugin files, you can copy the entire directory into TPM's plugin directory as `tmux-rovo-blink`, then use the same declaration to load the local copy. TPM executes `rovo-blink.tmux`; ensure it is executable (`chmod +x rovo-blink.tmux`) if your copy method dropped file permissions.
+### With TPM (recommended)
 
-### Manually (no TPM required)
+With [Tmux Plugin Manager (TPM)](https://github.com/tmux-plugins/tpm) already installed, add this after your theme's plugin declaration and before the final TPM `run` line:
 
-Copy the plugin directory to `~/.tmux/plugins/tmux-rovo-blink`, then add this line **after** your theme and other plugins:
+```tmux
+set -g @plugin 'gktrishul/tmux-rovo-blink'
+```
+
+Reload with `tmux source-file ~/.tmux.conf`, then press your tmux prefix followed by uppercase `I`. TPM installs and loads the plugin. Its usual install directory is `~/.tmux/plugins/tmux-rovo-blink`; use the actual location in the hook commands below if you use XDG paths or a custom TPM directory.
+
+### Manually (without TPM)
+
+Clone the repository (or extract the release ZIP's `tmux-rovo-blink` directory to the same location):
+
+```sh
+mkdir -p ~/.tmux/plugins
+git clone https://github.com/gktrishul/tmux-rovo-blink.git ~/.tmux/plugins/tmux-rovo-blink
+```
+
+Add this after your theme has loaded, then reload your tmux configuration:
 
 ```tmux
 run-shell '~/.tmux/plugins/tmux-rovo-blink/rovo-blink.tmux'
 ```
 
-For either installation method, make sure these settings are enabled in `~/.tmux.conf`:
+If your extraction tool dropped Unix permissions, run `chmod +x ~/.tmux/plugins/tmux-rovo-blink/rovo-blink.tmux` before reloading.
 
-```tmux
-set -g mouse on
-set -g status on
-set -g pane-border-status bottom  # top also works
-```
+## Connect Rovo's lifecycle hooks
 
-## 2. Connect Rovo's lifecycle hooks
-
-In `~/.rovo/config.yml`, under `eventHooks.events`, append the command below to the `commands` list for each matching event. Add an event entry only if it does not exist. Don't replace existing commands. Replace `/absolute/path/to/tmux-rovo-blink` with your actual plugin directory (quote it if it contains spaces).
-
-| Event | Command |
-| --- | --- |
-| `on_tool_permission` | `sh '/absolute/path/to/tmux-rovo-blink/notify.sh' waiting` |
-| `on_complete` | `sh '/absolute/path/to/tmux-rovo-blink/notify.sh' done` |
-| `on_user_prompt` | `sh '/absolute/path/to/tmux-rovo-blink/notify.sh' clear` |
-| `on_session_end` | `sh '/absolute/path/to/tmux-rovo-blink/notify.sh' clear` |
-
-For example, the following is a minimal standalone hooks section. If you already have one, merge it instead of pasting a second `eventHooks:` key:
+In `~/.rovo/config.yml`, add these commands under `eventHooks.events`. Replace `/absolute/path/to/tmux-rovo-blink` with your actual install directory, and keep the path quoted. If you already have hooks, append each command to the matching event's `commands` list instead of adding a second `eventHooks` key or replacing your existing commands.
 
 ```yaml
 eventHooks:
@@ -62,39 +62,54 @@ eventHooks:
         - command: sh '/absolute/path/to/tmux-rovo-blink/notify.sh' clear
 ```
 
-Reload the tmux configuration after installing the plugin, then start a fresh Rovo session inside tmux so it loads the hook configuration. Reloading tmux alone does not reload hooks in a running Rovo session.
+Start a fresh Rovo session **inside tmux** so it loads the hooks. Reloading tmux alone does not reload hooks in a running Rovo session. The hook script is a no-op outside tmux; it does not read prompt text or send anything over the network.
 
-### Verify the permission blink
+## Configure
 
-1. To test tmux without Rovo, run `sh '/absolute/path/to/tmux-rovo-blink/notify.sh' waiting` in a tmux pane. The window tab and pane title should blink. Click the pane or tab to clear the alert.
-2. To test the full flow without interrupting an existing Rovo session, open a separate tmux window and start Rovo there. Ask Rovo to run a harmless command that your permission rules require approval for, such as `printf '%s\n' rovo-blink-test`. Switch back to your original window and watch the test window's tab. You can deny the request after verifying the blink.
+Set overrides in your own tmux config, before the TPM or manual loader. You don't need to edit files in the plugin directory.
 
-If the manual test works but **Permission Required** does not blink in an older Rovo session, test in a fresh session before changing any tmux settings. If the fresh session blinks, restart only the affected Rovo session. If neither Rovo session blinks, check that `on_tool_permission` points to `notify.sh` with the `waiting` argument in the config that Rovo is using.
-
-## Customize the highlight
-
-Edit the two lines in `rovo-blink.conf` in the plugin directory. Both default to `reverse` for the same appearance. For example, to make approval prompts yellow and completed replies green:
+| Option | Default | When it applies |
+| --- | --- | --- |
+| `@rovo-blink-waiting-style` | `reverse` | Rovo is waiting for tool approval |
+| `@rovo-blink-done-style` | `reverse` | Rovo finished a reply |
 
 ```tmux
 set -g @rovo-blink-waiting-style 'fg=black,bg=yellow,bold'
 set -g @rovo-blink-done-style 'fg=white,bg=green,bold'
 ```
 
-Run `tmux source-file ~/.tmux.conf` to apply the changes. No tmux or Rovo restart is needed. The normal phase retains your theme. If both events are pending in the same window, its tab uses the approval style, while each pane uses its own style.
+Reload your tmux config to apply changes. To restore a default on a running server, remove the override from your config, run `tmux set-option -gu @rovo-blink-waiting-style` (or use the `done` option), then reload. The unhighlighted phase retains your theme. If both events are pending in the same window, its tab uses the waiting style; each pane uses its own style.
 
-Upgrading from v0.1.0? The previous shared `@rovo-blink-style` is no longer used. Copy its value into both settings to keep your custom style. If you installed manually, replace the old `source-file` line in `~/.tmux.conf` with the `run-shell` line above.
+**Upgrading from v0.1.0:** Replace the old shared `@rovo-blink-style` option with both options above. For manual installs, replace the old `source-file` line with the `run-shell` line from the installation instructions. If you customized `rovo-blink.conf` directly, move those values into your own tmux config before updating. Existing Rovo hook paths still work.
+
+## Verify and troubleshoot
+
+1. In a tmux pane, run `sh '/absolute/path/to/tmux-rovo-blink/notify.sh' waiting`. The tab and pane title should blink. Click to clear the alert, or run the same command with `clear` instead of `waiting`.
+2. If the manual test works, try a harmless command that requires approval under your Rovo permission settings in a fresh Rovo session. The tab should blink while approval is pending. You can deny the request after checking the alert.
+
+- **No blink in the manual test:** Run `tmux show-options -gqv @rovo_blink_loaded` inside the affected session. It should print `1`. If not, check the plugin path, executable bit, and reload step. If only one indicator is visible, check `status` and `pane-border-status`, and make sure the plugin loads after your theme.
+- **Manual test works but Rovo doesn't blink:** Check the hook path, event name, and argument in the config Rovo is using. Retry from a fresh Rovo session inside tmux. The plugin responds to configured Rovo events, not arbitrary terminal prompts.
+- **Clicking doesn't clear the alert:** Check `mouse on`, terminal mouse support, and whether a theme or another plugin rebinds `MouseDown1Pane`, `MouseDown1Border`, or `MouseDown1Status`. Rovo Blink replaces these root bindings and retains their usual select, switch, and pane-click forwarding actions.
+- **Theme interactions:** The plugin sets `status-interval 1` for the blink and wraps the global window tab and pane border formats. Themes that render their own tabs or override formats per window may need separate integration.
+
+## Update or uninstall
+
+With TPM, use your prefix followed by uppercase `U` to update. For a manual install, update the checkout or replace the extracted directory in place. Reload your tmux config afterwards.
+
+To uninstall, remove the `@plugin` declaration or manual `run-shell` line, plus the four hook commands you added. TPM users can run prefix + `Alt-u` to remove unused plugin files. Restart Rovo to drop the hooks. After saving your work, start a fresh tmux server to restore bindings and formats from your configuration; reloading alone does not undo changes made by the plugin.
 
 ## Develop and build
 
-The layout follows the [TPM plugin template](https://github.com/tmux-plugins/tpm/blob/master/docs/how_to_create_plugin.md): the executable `rovo-blink.tmux` entry point stays at the root, and implementation files live in `scripts/`. The public settings (`rovo-blink.conf`) and Rovo hook entry point (`notify.sh`) stay at the root; integration tests live in `tests/`.
+The layout follows the [TPM plugin guide](https://github.com/tmux-plugins/tpm/blob/master/docs/how_to_create_plugin.md):
 
-With `make`, Python 3, and tmux installed, run `make test` to check shell syntax and exercise the plugin against an isolated tmux server and a PTY client. Run `make zip` (or just `make`) to run those tests and build `dist/tmux-rovo-blink.zip`. The archive contains only the installation files and preserves the TPM entry point's executable bit. Tests do not touch your running tmux or Rovo sessions.
+| Path | Purpose |
+| --- | --- |
+| `rovo-blink.tmux` | Executable TPM and manual-load entry point |
+| `rovo-blink.conf` | Default option values |
+| `notify.sh` | Stable entry point for Rovo hooks |
+| `scripts/` | Internal tmux configuration and hook implementation |
+| `tests/` | Tests using a private tmux server and a PTY client |
 
-When Bitbucket Pipelines is enabled, pull requests and pushes to `main` run `make zip`. Download `dist/tmux-rovo-blink.zip` from the successful run’s **Artifacts** tab and extract the `tmux-rovo-blink` directory to install the plugin manually.
+With `make`, Python 3, and tmux installed, run `make test` for shell syntax and integration checks. Run `make zip` (or `make`) to run the tests and build `dist/tmux-rovo-blink.zip`. The archive contains only installation files and preserves the TPM entry point's executable bit. Tests do not touch your running tmux or Rovo sessions.
 
-## Compatibility and removal
-
-- The plugin sets `status-interval 1` and replaces the stock root `MouseDown1Pane`, `MouseDown1Border`, and `MouseDown1Status` bindings while preserving their usual actions. If you have custom bindings for those mouse events, merge the clearing step into your own bindings.
-- It wraps the global window tab and pane border formats. If your theme draws its own tabs or uses per-window formats, it may need separate integration.
-- It listens to Rovo hooks, not arbitrary terminal input prompts. It does not read prompt text or send anything over the network.
-- To uninstall, remove the plugin declaration or manual source line and the four added hook commands. Restart Rovo, and start a fresh tmux server once your work is saved to restore the previous bindings and options.
+GitHub Actions and Bitbucket Pipelines run `make zip` on pull requests and pushes to `main`. Download the ZIP from a successful run's artifacts to install without cloning.
