@@ -1,7 +1,7 @@
 #!/bin/sh
-# Rovo event hook. Only the event argument is used; stdin is not read.
+# Rovo event hook. Stdin is not read.
 case ${1-} in
-    waiting|done|clear) ;;
+    waiting|done|clear|title|sync-title) ;;
     *) exit 2 ;;
 esac
 
@@ -19,7 +19,36 @@ case $pane_number in
 esac
 
 # A missing server or a pane closed during the hook is harmless.
-if [ "$1" = clear ]; then
+if [ "$1" = title ] || [ "$1" = sync-title ]; then
+    case $1 in
+        title)
+            [ "$#" -eq 2 ] || exit 2
+            label=$2
+            ;;
+        sync-title)
+            # tmux already applied the terminal title to the originating pane.
+            # Only promote titles using the marker from Rovo's configured format.
+            label=$(tmux -S "$socket" display-message -p -t "$TMUX_PANE" '#{pane_title}' 2>/dev/null) || exit 0
+            case $label in
+                'Rovo: '*) label=${label#'Rovo: '} ;;
+                *) exit 0 ;;
+            esac
+            ;;
+    esac
+    # tmux expands title arguments as formats. Also avoid a trailing semicolon
+    # being parsed as a command separator by appending an empty format.
+    title=$(printf '%s' "$label" | LC_ALL=C tr '[:cntrl:]' ' ' | sed 's/#/##/g')
+    case $title in
+        *[!\ ]*) title=$title'#{}' ;;
+        *) exit 0 ;;
+    esac
+    pane_count=$(tmux -S "$socket" display-message -p -t "$TMUX_PANE" '#{window_panes}' 2>/dev/null) || exit 0
+    if [ "$pane_count" = 1 ]; then
+        tmux -S "$socket" rename-window -t "$TMUX_PANE" -- "$title" >/dev/null 2>&1 || :
+    else
+        tmux -S "$socket" select-pane -t "$TMUX_PANE" -T "$title" >/dev/null 2>&1 || :
+    fi
+elif [ "$1" = clear ]; then
     tmux -S "$socket" set-option -pqu -t "$TMUX_PANE" @rovo_blink_state >/dev/null 2>&1 || :
 else
     tmux -S "$socket" set-option -pq -t "$TMUX_PANE" @rovo_blink_state "$1" >/dev/null 2>&1 || :

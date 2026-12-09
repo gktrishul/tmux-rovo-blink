@@ -64,6 +64,29 @@ eventHooks:
 
 Start a fresh Rovo session **inside tmux** so it loads the hooks. Reloading tmux alone does not reload hooks in a running Rovo session. The hook script is a no-op outside tmux; it does not read prompt text or send anything over the network.
 
+## Sync Rovo chat titles automatically
+
+The plugin listens for Rovo title changes by default, but Rovo must be configured to publish them. In your Rovo config, merge the settings below into `console`, then start a fresh Rovo session inside tmux. Keep the `Rovo: ` prefix so the plugin can distinguish Rovo titles from other terminal titles.
+
+```yaml
+console:
+  terminalTitle:
+    isEnabled: true
+    displayValue: 'Rovo: {session}'
+```
+
+When Rovo publishes a title, tmux displays it on the originating pane. In a split window the plugin applies the chat name to that pane only; in a one-pane window the plugin applies it to the window tab instead. Rovo refreshes the terminal title after a turn finishes or when the active chat is renamed. This works independently of the blink hooks and does not clear alerts or switch focus.
+
+To disable automatic title sync, add `set -g @rovo-blink-sync-titles off` to your tmux config. You can also run `tmux set-option -g @rovo-blink-sync-titles off` for the current server (use `on` to re-enable). The toggle applies to future title changes; it doesn't undo previous renames or prevent tmux from displaying the terminal title Rovo sends. To stop Rovo from changing the pane's terminal title too, set `console.terminalTitle.isEnabled` to `false` in Rovo and start a fresh session. Manual renames and blink alerts still work when sync is off.
+
+To apply a title manually, run this from the originating pane:
+
+```sh
+sh '/absolute/path/to/tmux-rovo-blink/notify.sh' title 'Your Rovo chat title'
+```
+
+The manual command renames the window if it has one pane, or only the originating pane if the window is split. Neither path clears alerts or switches focus. tmux disables automatic window renaming for an explicitly renamed window.
+
 ## Configure
 
 Set overrides in your own tmux config, before the TPM or manual loader. You don't need to edit files in the plugin directory.
@@ -72,6 +95,7 @@ Set overrides in your own tmux config, before the TPM or manual loader. You don'
 | --- | --- | --- |
 | `@rovo-blink-waiting-style` | `reverse` | Rovo is waiting for tool approval |
 | `@rovo-blink-done-style` | `reverse` | Rovo finished a reply |
+| `@rovo-blink-sync-titles` | `on` | Set to `off` to ignore automatic Rovo title changes in the plugin |
 
 ```tmux
 set -g @rovo-blink-waiting-style 'fg=black,bg=yellow,bold'
