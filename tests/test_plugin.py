@@ -50,10 +50,77 @@ class PluginTest(unittest.TestCase):
         return subprocess.check_output(self.server + list(args), env=self.env,
                                        text=True, timeout=5).strip()
 
-    def hook(self, pane, event):
+    def hook(self, pane, event, *args):
         env = dict(self.env, TMUX=f'{self.socket},0,0', TMUX_PANE=pane)
-        subprocess.run(['sh', str(PLUGIN / 'notify.sh'), event], env=env,
+        subprocess.run(['sh', str(PLUGIN / 'notify.sh'), event, *args], env=env,
                        check=True, timeout=5)
+
+    def test_title_targets_origin_without_clearing_alert(self):
+        self.tmux('set', '-g', '@rovo-blink-sync-titles', 'off')
+        self.hook(self.second, 'waiting')
+        pane_title = self.tmux('display', '-pt', self.second, '#{pane_title}')
+        title = '- Rovo: café #{window_name} #(false) ##;'
+        self.hook(self.second, 'title', title)
+        self.assertEqual(self.tmux('display', '-pt', self.second, '#{pane_title}'), pane_title)
+        self.assertEqual(self.tmux('display', '-pt', self.second, '#{window_name}'), title)
+        self.assertEqual(self.tmux('display', '-pt', self.first, '#{window_name}'), 'first')
+        self.assertEqual(self.states(), ['', '', 'waiting'])
+        self.hook(self.second, 'title', '\t\n')
+        self.assertEqual(self.tmux('display', '-pt', self.second, '#{window_name}'), title)
+        self.hook(self.second, 'title', 'Follow-up\nchat')
+        self.assertEqual(self.tmux('display', '-pt', self.second, '#{pane_title}'), pane_title)
+        self.assertEqual(self.tmux('display', '-pt', self.second, '#{window_name}'), 'Follow-up chat')
+
+    def test_native_title_changes_only_rename_the_target_tab_when_unsplit(self):
+        for pane in (self.second, self.split):
+            self.tmux('respawn-pane', '-k', '-t', pane, '/bin/sh')
+
+        def publish(pane, title, display_title=None):
+            self.tmux('send-keys', '-t', pane, '-l', f"printf '\\033]0;{title}\\007'")
+            self.tmux('send-keys', '-t', pane, 'Enter')
+            expected = display_title if display_title is not None else title
+            deadline = time.monotonic() + 4
+            while time.monotonic() < deadline:
+                if self.tmux('display', '-pt', pane, '#{pane_title}') == expected:
+                    break
+                time.sleep(.05)
+            self.assertEqual(self.tmux('display', '-pt', pane, '#{pane_title}'), expected)
+            # The synchronous hook may still be running when the pane changes.
+            self.tmux('run-shell', 'true')
+
+        option = '@rovo-blink-sync-titles'
+        self.assertEqual(self.tmux('show', '-gv', option), 'on')
+        self.tmux('set', '-g', option, 'off')
+        self.tmux('run-shell', f'"{PLUGIN / "rovo-blink.tmux"}"')
+        self.assertEqual(self.tmux('show', '-gv', option), 'off')
+        publish(self.second, 'Rovo: Disabled chat')
+        self.assertEqual(self.tmux('display', '-pt', self.second, '#{window_name}'), 'second')
+        publish(self.split, 'Rovo: Disabled split chat')
+        self.assertEqual(self.tmux('display', '-pt', self.split, '#{window_name}'), 'first')
+        self.tmux('set', '-g', option, 'on')
+        publish(self.second, 'Unrelated terminal title')
+        self.assertEqual(self.tmux('display', '-pt', self.second, '#{window_name}'), 'second')
+        self.hook(self.second, 'waiting')
+        for title in ('First chat', 'Renamed #{window_name};'):
+            publish(self.second, f'Rovo: {title}')
+            deadline = time.monotonic() + 4
+            while time.monotonic() < deadline:
+                if self.tmux('display', '-pt', self.second, '#{window_name}') == title:
+                    break
+                time.sleep(.05)
+            self.assertEqual(self.tmux('display', '-pt', self.second, '#{window_name}'), title)
+        other_title = self.tmux('display', '-pt', self.first, '#{pane_title}')
+        publish(self.split, 'Rovo: Split chat', 'Split chat')
+        self.assertEqual(self.tmux('display', '-pt', self.split, '#{window_name}'), 'first')
+        self.assertEqual(self.tmux('display', '-pt', self.first, '#{pane_title}'), other_title)
+        self.assertEqual(self.states(), ['', '', 'waiting'])
+
+    def test_title_leaves_split_window_name_unchanged(self):
+        other_title = self.tmux('display', '-pt', self.first, '#{pane_title}')
+        self.hook(self.split, 'title', 'Split chat')
+        self.assertEqual(self.tmux('display', '-pt', self.split, '#{pane_title}'), 'Split chat')
+        self.assertEqual(self.tmux('display', '-pt', self.first, '#{pane_title}'), other_title)
+        self.assertEqual(self.tmux('display', '-pt', self.split, '#{window_name}'), 'first')
 
     def states(self):
         return [self.tmux('show', '-pqv', '-t', p, '@rovo_blink_state')

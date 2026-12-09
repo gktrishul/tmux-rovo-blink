@@ -4,6 +4,12 @@ Notable changes are recorded here. Published builds are available on [GitHub Rel
 
 ## Unreleased
 
+## v0.3.0
+
+### Added
+
+- Sync Rovo chat titles from terminal title changes. Split windows keep their names; single-pane windows use the chat name as their tab title. The manual `notify.sh title` command follows the same targeting rule. Set `@rovo-blink-sync-titles` to `off` to disable automatic renaming without disabling manual renames or alerts.
+
 ## v0.2.0
 
 ### Added
