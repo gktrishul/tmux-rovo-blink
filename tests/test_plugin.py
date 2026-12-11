@@ -189,17 +189,133 @@ class PluginTest(unittest.TestCase):
             time.sleep(.1)
         self.assertEqual(phases, {0, 1})
 
-    def test_click_acknowledgement(self):
+    def attach_client(self, height=24):
         master, slave = pty.openpty()
         self.addCleanup(os.close, master)
         try:
-            fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
+            fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', height, 80, 0, 0))
             client = subprocess.Popen(self.server + ['attach', '-t', 'blink'],
                                       stdin=slave, stdout=slave, stderr=slave, env=self.env)
         finally:
             os.close(slave)
         self.addCleanup(self.close_client, client)
+        self.read_client_until(master, b'1:second')
+        return master
 
+    def read_client_until(self, master, marker):
+        output = b''
+        deadline = time.monotonic() + 4
+        while marker not in output and time.monotonic() < deadline:
+            if select.select([master], [], [], .08)[0]:
+                output += os.read(master, 65536)
+        self.assertIn(marker, output)
+        return output
+
+    def wait_for(self, master, check, expected):
+        deadline = time.monotonic() + 4
+        while time.monotonic() < deadline:
+            if check() == expected:
+                return
+            if select.select([master], [], [], .08)[0]:
+                os.read(master, 65536)
+        self.assertEqual(check(), expected)
+
+    def test_inbox_and_next_across_sessions(self):
+        master = self.attach_client()
+        remote = self.tmux('new-session', '-d', '-P', '-F', '#{pane_id}',
+                           '-s', 'remote', '-n', 'remote-chat', 'sleep 60')
+        self.tmux('link-window', '-s', 'blink:first', '-t', 'remote:2')
+        self.hook(self.first, 'done')
+        self.hook(remote, 'waiting')
+        self.hook(self.second, 'waiting')
+
+        def active():
+            return self.tmux('list-clients', '-F', '#{pane_id}')
+
+        def state(pane):
+            return self.tmux('show', '-pqv', '-t', pane, '@rovo_blink_state')
+
+        for pane, expected in ((remote, 'waiting-seen'), (self.second, 'waiting-seen'),
+                               (self.first, '')):
+            os.write(master, b'\x02\x1br')
+            self.wait_for(master, active, pane)
+            self.wait_for(master, lambda: state(pane), expected)
+
+        self.hook(self.first, 'done')
+        os.write(master, b'\x02R')
+        output = self.read_client_until(master, b'Unread reply')
+        self.assertEqual(output.count(b'Unread reply'), 1)
+        self.assertIn(b'Approval requested (seen)', output)
+        os.write(master, b'\r')
+        self.wait_for(master, active, remote)
+        self.assertEqual(state(remote), 'waiting-seen')
+        self.hook(remote, 'done')
+        self.assertEqual(state(remote), 'done')
+        self.hook(remote, 'clear')
+        self.assertEqual(state(remote), '')
+
+    def test_inbox_paginates_and_closed_pane_is_safe(self):
+        master = self.attach_client(height=9)
+        remote = self.tmux('new-session', '-d', '-P', '-F', '#{pane_id}',
+                           '-s', 'remote', 'sleep 60')
+        extra = self.tmux('new-window', '-d', '-P', '-F', '#{pane_id}',
+                          '-t', 'remote', 'sleep 60')
+        for pane in (self.first, self.split, self.second, remote, extra):
+            self.hook(pane, 'waiting')
+        os.write(master, b'\x02R')
+        self.read_client_until(master, b'Next page')
+        os.write(master, b'n')
+        self.read_client_until(master, b'Previous page')
+        self.tmux('kill-pane', '-t', extra)
+        os.write(master, b'\x1bOB\r')  # Down from Previous page, then Enter
+        self.wait_for(master, lambda: self.tmux('list-clients', '-F', '#{pane_id}'), self.first)
+        os.write(master, b'\x02R')
+        self.read_client_until(master, b'Rovo inbox (1/1)')
+
+    def test_opt_in_badge_counts_unique_panes_and_seen_approvals(self):
+        fmt = '#{E:@rovo-blink-badge}'
+        self.assertEqual(self.tmux('show', '-gv', 'status-right'), '')
+        env = dict(self.env, TMUX=f'{self.socket},0,0')
+        inbox = ['sh', str(PLUGIN / 'scripts/inbox.sh')]
+        self.assertEqual(subprocess.check_output(inbox + ['badge'], env=env), b'')
+        self.tmux('new-session', '-d', '-s', 'remote', 'sleep 60')
+        self.tmux('link-window', '-s', 'blink:first', '-t', 'remote:2')
+        self.hook(self.first, 'waiting')
+        subprocess.run(inbox + ['ack-window', 'blink:first'], env=env, check=True, timeout=5)
+        self.hook(self.second, 'done')
+        self.tmux('set', '-g', 'status-right', fmt)
+        master = self.attach_client()
+        self.read_client_until(master, 'Rovo: 1 approval · 1 unread'.encode())
+        self.hook(self.second, 'clear')
+        self.assertEqual(subprocess.check_output(inbox + ['badge'], env=env), b'Rovo: 1 approval\n')
+        self.hook(self.first, 'clear')
+        self.assertEqual(subprocess.check_output(inbox + ['badge'], env=env), b'')
+
+    def test_steady_alerts_restore_and_respect_theme_interval(self):
+        loader = f'"{PLUGIN / "rovo-blink.tmux"}"'
+        self.tmux('set', '-g', 'status-interval', '0')
+        self.tmux('run-shell', loader)
+        self.assertEqual(self.tmux('show', '-gv', 'status-interval'), '1')
+        self.tmux('set', '-g', '@rovo-blink-alert-mode', 'steady')
+        self.tmux('run-shell', loader)
+        self.assertEqual(self.tmux('show', '-gv', 'status-interval'), '0')
+        self.tmux('set', '-g', 'status-interval', '9')
+        self.tmux('run-shell', loader)
+        self.assertEqual(self.tmux('show', '-gv', 'status-interval'), '9')
+        self.hook(self.second, 'waiting')
+        fmt = '#{E:window-status-format}'
+        self.assertIn('#[reverse]', self.tmux('display', '-pt', self.second, fmt))
+        self.hook(self.second, 'clear')
+        self.assertNotIn('#[reverse]', self.tmux('display', '-pt', self.second, fmt))
+
+    def test_existing_prefix_binding_is_not_overwritten(self):
+        self.tmux('unbind-key', '-T', 'prefix', 'R')
+        self.tmux('bind-key', '-T', 'prefix', 'R', 'display-message', 'custom-binding')
+        self.tmux('run-shell', f'"{PLUGIN / "rovo-blink.tmux"}"')
+        self.assertIn('custom-binding', self.tmux('list-keys', '-T', 'prefix'))
+
+    def test_click_acknowledgement(self):
+        master = self.attach_client()
         last_click = 0.0
 
         def click(x, y):
@@ -218,12 +334,6 @@ class PluginTest(unittest.TestCase):
                     os.read(master, 65536)
             self.assertEqual(self.states(), expected)
 
-        output = b''
-        deadline = time.monotonic() + 5
-        while b'1:second' not in output and time.monotonic() < deadline:
-            if select.select([master], [], [], .1)[0]:
-                output += os.read(master, 65536)
-        self.assertIn(b'1:second', output, 'tmux client did not draw the tab bar')
         for pane in (self.first, self.split, self.second):
             self.hook(pane, 'done')
         click(3, 3)  # first pane body
@@ -232,12 +342,13 @@ class PluginTest(unittest.TestCase):
         wait_for_states(['', 'done', ''])
         self.assertEqual(self.tmux('display', '-pt', 'blink', '#{window_name}'), 'second')
         self.hook(self.first, 'waiting')
-        click(3, 24)  # first tab clears both panes
-        wait_for_states(['', '', ''])
+        click(3, 24)  # first tab acknowledges both panes
+        wait_for_states(['waiting-seen', '', ''])
         self.assertEqual(self.tmux('display', '-pt', 'blink', '#{window_name}'), 'first')
         self.hook(self.split, 'waiting')
         click(3, 23)  # bottom title of the split pane
-        wait_for_states(['', '', ''])
+        wait_for_states(['waiting-seen', 'waiting-seen', ''])
+        self.assertEqual(self.tmux('display', '-pt', self.split, '#{E:@rovo_blink_tab_style}'), '')
 
     @staticmethod
     def close_client(client):
