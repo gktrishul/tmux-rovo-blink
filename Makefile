@@ -1,7 +1,7 @@
 PYTHON ?= python3
 PLUGIN := tmux-rovo-blink
 ARCHIVE := dist/$(PLUGIN).zip
-RELEASE_FILES := LICENSE README.md rovo-blink.conf rovo-blink.tmux notify.sh scripts/notify.sh scripts/rovo-blink-core.conf
+RELEASE_FILES := LICENSE README.md rovo-blink.conf rovo-blink.tmux notify.sh scripts/notify.sh scripts/inbox.sh scripts/rovo-blink-core.conf
 
 .PHONY: all test zip
 all: zip
@@ -10,6 +10,7 @@ test:
 	sh -n rovo-blink.tmux
 	sh -n notify.sh
 	sh -n scripts/notify.sh
+	sh -n scripts/inbox.sh
 	$(PYTHON) tests/test_plugin.py
 
 zip: test
