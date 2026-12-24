@@ -4,6 +4,12 @@ Notable changes are recorded here. Published builds are available on [GitHub Rel
 
 ## Unreleased
 
+### Added
+
+- Open a tmux-wide inbox or jump to the next unseen Rovo alert with configurable prefix shortcuts. Acknowledging an approval request silences its blink without removing it from the inbox.
+- Optionally show approval and unread reply counts in your existing status bar.
+- Choose steady highlights instead of blinking without forcing a one-second status refresh.
+
 ## v0.3.0
 
 ### Added

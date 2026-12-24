@@ -1,6 +1,6 @@
 # Rovo Blink for tmux
 
-Blink the tmux window tab and pane title when Rovo waits for tool approval or finishes a reply. Click a pane body or title to clear that pane's alert, or click a window tab to clear all alerts in that window. Clearing an alert does not grant tool approval.
+Blink the tmux window tab and pane title when Rovo waits for tool approval or finishes a reply. Open the inbox or jump to the next alert across tmux sessions. Click a pane body or title to silence that pane's alert, or click a window tab to silence all alerts in that window. Acknowledging an alert does not grant tool approval.
 
 ## Install
 
@@ -87,6 +87,25 @@ sh '/absolute/path/to/tmux-rovo-blink/notify.sh' title 'Your Rovo chat title'
 
 The manual command renames the window if it has one pane, or only the originating pane if the window is split. Neither path clears alerts or switches focus. tmux disables automatic window renaming for an explicitly renamed window.
 
+## Find Rovo panes that need attention
+
+- **Prefix + `R`** opens the Rovo inbox for the current tmux server. It lists approval requests first, then unread replies, oldest first within each group. Use the arrow keys and Enter to focus a pane; `p` and `n` move between pages when needed.
+- **Prefix + `Alt-r`** jumps to the oldest unseen approval request, or the oldest unread reply if no unseen approvals remain.
+
+Opening an alert or clicking it stops the blink. A seen reply leaves the inbox; a seen approval request stays available until another Rovo hook replaces or clears it. Answer the request inside Rovo. The plugin does not approve tools and cannot tell immediately when an approval prompt has been answered.
+
+The shortcuts do not replace existing prefix bindings. To change one, set `@rovo-blink-inbox-key` or `@rovo-blink-next-key` before loading the plugin (tmux calls Alt `M-`), or set either to `off` to skip installing it. On a running server, unbind the old shortcut before reloading if you want to remove it.
+
+### Put Rovo counts in your status bar
+
+Add `#{E:@rovo-blink-badge}` to your theme’s existing `status-left` or `status-right` format. For example, to append it to the right-hand side after loading your theme:
+
+```tmux
+set -ag status-right ' #{E:@rovo-blink-badge}'
+```
+
+The badge shows counts across sessions on the current tmux server, such as `Rovo: 2 approvals · 3 unread`. It includes seen approval requests and counts linked panes only once. The badge itself is empty when there are no alerts. tmux refreshes it asynchronously on status draws; allow for your theme’s refresh interval and increase `status-right-length` or `status-left-length` if needed.
+
 ## Configure
 
 Set overrides in your own tmux config, before the TPM or manual loader. You don't need to edit files in the plugin directory.
@@ -96,6 +115,9 @@ Set overrides in your own tmux config, before the TPM or manual loader. You don'
 | `@rovo-blink-waiting-style` | `reverse` | Rovo is waiting for tool approval |
 | `@rovo-blink-done-style` | `reverse` | Rovo finished a reply |
 | `@rovo-blink-sync-titles` | `on` | Set to `off` to ignore automatic Rovo title changes in the plugin |
+| `@rovo-blink-alert-mode` | `blink` | Set to `steady` for a constant highlight using the same waiting and done styles |
+| `@rovo-blink-inbox-key` | `R` | Prefix key for opening the inbox; `off` skips installing it |
+| `@rovo-blink-next-key` | `M-r` | Prefix key for jumping to the next alert; `off` skips installing it |
 
 ```tmux
 set -g @rovo-blink-waiting-style 'fg=black,bg=yellow,bold'
@@ -114,7 +136,7 @@ Reload your tmux config to apply changes. To restore a default on a running serv
 - **No blink in the manual test:** Run `tmux show-options -gqv @rovo_blink_loaded` inside the affected session. It should print `1`. If not, check the plugin path, executable bit, and reload step. If only one indicator is visible, check `status` and `pane-border-status`, and make sure the plugin loads after your theme.
 - **Manual test works but Rovo doesn't blink:** Check the hook path, event name, and argument in the config Rovo is using. Retry from a fresh Rovo session inside tmux. The plugin responds to configured Rovo events, not arbitrary terminal prompts.
 - **Clicking doesn't clear the alert:** Check `mouse on`, terminal mouse support, and whether a theme or another plugin rebinds `MouseDown1Pane`, `MouseDown1Border`, or `MouseDown1Status`. Rovo Blink replaces these root bindings and retains their usual select, switch, and pane-click forwarding actions.
-- **Theme interactions:** The plugin sets `status-interval 1` for the blink and wraps the global window tab and pane border formats. Themes that render their own tabs or override formats per window may need separate integration.
+- **Theme interactions:** Blink mode sets `status-interval 1`. Set `@rovo-blink-alert-mode` to `steady` before loading the plugin to keep your theme’s refresh interval. Both modes wrap the global window tab and pane border formats. Themes that render their own tabs or override formats per window may need separate integration; the opt-in badge can still be placed in the theme’s status bar.
 
 ## Update or uninstall
 

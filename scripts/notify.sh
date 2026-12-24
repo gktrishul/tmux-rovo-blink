@@ -49,7 +49,13 @@ if [ "$1" = title ] || [ "$1" = sync-title ]; then
         tmux -S "$socket" select-pane -t "$TMUX_PANE" -T "$title" >/dev/null 2>&1 || :
     fi
 elif [ "$1" = clear ]; then
-    tmux -S "$socket" set-option -pqu -t "$TMUX_PANE" @rovo_blink_state >/dev/null 2>&1 || :
+    tmux -S "$socket" set-option -pqu -t "$TMUX_PANE" @rovo_blink_state \; \
+        set-option -pqu -t "$TMUX_PANE" @rovo_blink_time \; \
+        set-option -pqu -t "$TMUX_PANE" @rovo_blink_order >/dev/null 2>&1 || :
 else
-    tmux -S "$socket" set-option -pq -t "$TMUX_PANE" @rovo_blink_state "$1" >/dev/null 2>&1 || :
+    # Allocate order and store the event in one tmux command queue.
+    tmux -S "$socket" set-option -gF @rovo_blink_sequence '#{e|+|:#{?@rovo_blink_sequence,#{@rovo_blink_sequence},0},1}' \; \
+        set-option -pq -t "$TMUX_PANE" @rovo_blink_time "$(date +%s)" \; \
+        set-option -pqF -t "$TMUX_PANE" @rovo_blink_order '#{@rovo_blink_sequence}' \; \
+        set-option -pq -t "$TMUX_PANE" @rovo_blink_state "$1" >/dev/null 2>&1 || :
 fi
